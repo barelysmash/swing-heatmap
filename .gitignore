@@ -1,0 +1,7 @@
+# derived artifacts — backend universe.py is source of truth
+universe.json
+market_caps.json
+swing_heatmap.html
+
+__pycache__/
+*.pyc
