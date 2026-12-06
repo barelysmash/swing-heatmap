@@ -5,3 +5,7 @@ swing_heatmap.html
 
 __pycache__/
 *.pyc
+
+# Local synchronization artifacts
+backups/
+universe_sync_state.json
