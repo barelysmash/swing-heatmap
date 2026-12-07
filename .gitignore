@@ -9,3 +9,11 @@ __pycache__/
 # Local synchronization artifacts
 backups/
 universe_sync_state.json
+
+# Capitalization synchronization state
+caps_sync_state.json
+
+# Synchronization diagnostics
+sync_errors.log
+
+.pause-cap-sync

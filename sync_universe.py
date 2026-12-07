@@ -132,4 +132,28 @@ def synchronize():
 
 
 if __name__ == "__main__":
-    synchronize()
+    import logging
+
+    logging.basicConfig(
+        filename=ROOT / "sync_errors.log",
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        encoding="utf-8",
+    )
+
+    try:
+        synchronize()
+
+        from sync_caps import maintain
+
+        maintain()
+
+        logging.info("SYNC_COMPLETE")
+
+    except Exception as exc:
+        logging.exception("SYNC_FAILED")
+
+        if hasattr(exc, "stderr"):
+            logging.error("STDERR: %s", exc.stderr)
+
+        raise
