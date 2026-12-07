@@ -1,72 +1,91 @@
-# swing-heatmap
+# SwingMap v2
 
-Finviz-style percent-change treemap of the BarelySwingTrade universe,
-sized by market cap, grouped tier → sector. Standalone tool — reads the
-universe from the BarelySwingTrade backend but shares no code with it.
+Capitalization-weighted market-performance treemap for
+the BarelySwingTrade universe.
 
-![layout] tier (CORE / THEME / SPEC) → sector → ticker tiles.
-Color = % change (saturating diverging scale), tile area = market cap.
+## Architecture
 
-## Machines
+BarelySwingTrade on Guildenstern is the authoritative
+source of completed-session returns and valuations.
 
-| Script | Runs on | Why |
+The standalone application and JARVIS HUD consume
+the same schema-v2 historical market-performance feed.
+
+## Installation
+
+Run on Rosencrantz:
+
+    python -m pip install -r requirements.txt
+
+## Usage
+
+    python swing_heatmap.py
+    python swing_heatmap.py --period 5d
+    python swing_heatmap.py --period 1m
+    python swing_heatmap.py --period 3m
+    python swing_heatmap.py --period ytd
+    python swing_heatmap.py --live
+    python swing_heatmap.py --no-open
+
+Historical mode generates a self-contained HTML file
+with five interactive period selectors.
+
+## Periods
+
+| Period | Definition | Color saturation |
 |---|---|---|
-| `export_universe.py` | **guildenstern** (ocelia, `backend/`, venv active) | Universe truth lives in the backend's `universe.py` — export, don't duplicate |
-| `swing_heatmap.py` | **rosencrantz** | yfinance is durably rate-limited from the Azure IP; residential is fine |
+| 1D | One completed trading session | +/-2% |
+| 5D | Five trading sessions | +/-5% |
+| 1M | 21 trading sessions | +/-10% |
+| 3M | 63 trading sessions | +/-20% |
+| YTD | Previous year-end baseline | +/-30% |
 
-## Setup (rosencrantz, once)
+Historical returns use adjusted closing prices and
+cached SPY trading sessions.
 
-```bash
-pip install -r requirements.txt
-```
+## Valuation policy
 
-## Workflow
+- Equities: provider-reported market capitalization.
+- ETFs: provider-reported fund assets.
+- Proxies: explicitly identified when used.
+- Unavailable valuations: excluded from weighted
+  geometry but disclosed separately.
+- Missing returns: neutral gray, labeled N/A.
 
-```bash
-# 1. guildenstern — export the universe (rerun whenever universe.py changes)
-cd ~/apps/barelyswingtrade/backend
-source .venv/bin/activate
-python export_universe.py            # writes universe.json
+## LIVE mode
 
-# 2. rosencrantz — pull it into the repo dir
-scp guildenstern:apps/barelyswingtrade/backend/universe.json .
+Optional Yahoo Finance intraday snapshot.
+Uses shared valuations but may differ from the
+JARVIS Alpaca IEX snapshot feed.
 
-# 3. rosencrantz — render
-python swing_heatmap.py              # writes + opens swing_heatmap.html
-```
+## Synchronization
 
-## Options
+sync_universe.py and sync_caps.py maintain synchronized
+universe and valuation data on Rosencrantz.
 
-```
---days N            lookback in trading days (default 1; intraday if market open)
---scale X           % change at which color fully saturates
-                    (default 2.0 for 1d, auto-scales with sqrt(days))
---refresh-caps      force market-cap cache refresh (else auto at 7 days)
---include-regime    include regime_only symbols (SGOV/BIL); excluded by default
-```
+The renderer does not overwrite the capitalization cache.
 
-## Data notes
+## Configuration
 
-- **Prices:** one batched yfinance daily-bar download. 1-day change uses the
-  live intraday price against prior close when the market is open.
-- **Market caps:** cached in `market_caps.json`, refreshed weekly — sizing
-  doesn't need daily precision. ETFs fall back to `totalAssets` (AUM);
-  anything still missing sizes by 20-day average dollar volume and is
-  marked `*` on its tile.
-- **Color scale:** neutral slate at 0%, steep ramp, pins at ±scale. On a
-  flat day the map is honestly gray — lower `--scale` if you want quiet
-  days to pop.
+SWINGMAP_API_URL overrides the default Tailscale
+historical API endpoint.
 
-## Generated files (gitignored)
+## Limitations
 
-`universe.json`, `market_caps.json`, `swing_heatmap.html` — all derived
-artifacts. `universe.json` is deliberately not committed: the backend's
-`universe.py` is the single source of truth, and a committed copy here
-would drift.
+- Historical HTML is a point-in-time snapshot.
+- Rerun the application to refresh data.
+- No offline API fallback.
+- Legacy --days supports 1, 5, 21 and 63 sessions.
+- Legacy --refresh-caps and --include-regime are retired.
 
-## Future
+## Validation
 
-Planned JARVIS HUD integration: a `heatmap` publisher on guildenstern
-(Alpaca IEX snapshots + scp'd cap cache) feeding an expandable HUD widget
-via the standard publisher/WebSocket-replay path. This repo stays the
-standalone/desktop version.
+    python -m unittest test_shared_market -v
+
+The integration tests require connectivity to
+the BarelySwingTrade API.
+
+## Generated artifacts
+
+Generated HTML, local universe files, capitalization
+caches and synchronization state remain outside Git.
