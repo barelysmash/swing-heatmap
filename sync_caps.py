@@ -92,26 +92,57 @@ def valid_cap(value):
     )
 
 
+PROVIDER_ALIASES = {
+    "BRK.B": "BRK-B",
+}
+
+ETF_SOURCES = {
+    "totalAssets",
+    "netAssets",
+    "aum",
+}
+
+
+def compatible_cap(row, entry):
+    if not valid_cap(entry.get("cap")):
+        return False
+
+    if row.get("is_etf"):
+        return entry.get("source") in ETF_SOURCES
+
+    return entry.get("source") == "marketCap"
+
+
 def fetch_cap(row):
     import yfinance as yf
 
     symbol = row["ticker"]
-    info = yf.Ticker(symbol).info
+    provider_symbol = PROVIDER_ALIASES.get(symbol, symbol)
 
-    cap = info.get("marketCap")
-    source = "marketCap"
+    info = yf.Ticker(provider_symbol).info
 
-    if row.get("is_etf") and not valid_cap(cap):
-        cap = info.get("totalAssets")
-        source = "totalAssets"
+    fields = (
+        ("totalAssets", "netAssets", "aum")
+        if row.get("is_etf")
+        else ("marketCap",)
+    )
 
-    if not valid_cap(cap):
-        raise ValueError(f"No valid capitalization for {symbol}")
+    for field in fields:
+        cap = info.get(field)
 
-    return {
-        "cap": cap,
-        "source": source,
-    }
+        if valid_cap(cap):
+            return {
+                "cap": cap,
+                "source": field,
+                "provider": "yfinance",
+                "provider_symbol": provider_symbol,
+                "fetched_at": time.time(),
+            }
+
+    raise ValueError(
+        f"No compatible valuation for {symbol}"
+        f" via {provider_symbol}"
+    )
 
 
 def publish(digest):
@@ -182,19 +213,21 @@ def maintain():
 
     baseline = cache.get("_fetched_at", 0)
 
-    errors = {}
+    errors = state.setdefault("errors", {})
     changed = False
 
     for row in rows:
         symbol = row["ticker"]
 
-        last_refresh = refreshed.get(symbol, baseline)
+        last_refresh = refreshed.setdefault(
+            symbol, baseline
+        )
         last_attempt = attempts.get(symbol, 0)
 
         existing = entries.get(symbol, {})
 
         due = (
-            not valid_cap(existing.get("cap"))
+            not compatible_cap(row, existing)
             or now - last_refresh >= REFRESH_SECONDS
         )
 
@@ -209,6 +242,7 @@ def maintain():
         try:
             entries[symbol] = fetch_cap(row)
             refreshed[symbol] = time.time()
+            errors.pop(symbol, None)
             changed = True
         except Exception as exc:
             errors[symbol] = str(exc)
